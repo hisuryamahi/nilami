@@ -1,0 +1,7 @@
+# scraped data and logs (contain names and phone numbers) - never commit
+data/
+*.csv
+*.json
+*.log
+__pycache__/
+*.pyc

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auction Explorer</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1c2330;--mut:#6b7585;--card:#fff;--bd:#dde1e8;--ac:#2563eb;--hd:#eef1f6}
+@media(prefers-color-scheme:dark){:root{--bg:#12151b;--fg:#e6e9ef;--mut:#8b94a5;--card:#1a1f28;--bd:#2c3340;--ac:#5b8dff;--hd:#232a36}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif}
+header{padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+h1{font-size:17px;margin:0 8px 0 0}
+input[type=search],select,button{font:inherit;padding:6px 10px;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--fg)}
+button{cursor:pointer}button:hover{border-color:var(--ac)}
+#cnt{color:var(--mut)}
+#panel{display:none;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd)}
+#panel.open{display:block}
+#cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 12px;margin-top:8px}
+#cols label{display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wrap{overflow:auto;max-height:calc(100vh - 62px)}
+table{border-collapse:separate;border-spacing:0;min-width:100%}
+th,td{padding:6px 10px;border-bottom:1px solid var(--bd);border-right:1px solid var(--bd);text-align:left;vertical-align:top;max-width:340px}
+td{background:var(--card)}
+th{background:var(--hd);position:sticky;top:0;cursor:pointer;white-space:nowrap;user-select:none;z-index:2}
+th:first-child,td:first-child{position:sticky;left:0;z-index:1}th:first-child{z-index:3}
+tr:hover td{background:var(--hd)}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.rb{border-color:var(--ac)}button:disabled{opacity:.5;cursor:wait}
+.new td{background:#fff3b8!important;color:#1c2330}.new td a{color:#1d4ed8}
+.gone td{opacity:.45;text-decoration:line-through}.xb{padding:0 7px;border-radius:50%;line-height:20px}.xb:hover{background:#dc2626;color:#fff;border-color:#dc2626}td.x{padding:4px;text-align:center}
+.chip{border-radius:16px}.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.f select{width:100%;margin-top:4px;padding:3px 4px;font-size:12px;max-width:220px}
+.f input{width:100%;margin-top:4px;padding:3px 6px;font-size:12px}
+a{color:var(--ac)}
+</style></head><body>
+<header>
+<h1>Auction Explorer <small style="font-weight:400;color:var(--mut);font-size:11px" title="page version">v {{VER}}</small></h1><select id="src"><option value="foreclosure">ForeclosureIndia (Bhubaneswar, all assets)</option><option value="baanknet">Baanknet (vehicles + properties)</option><option value="olx">OLX Cars (imported file)</option></select><select id="loc"><option value="odisha">Odisha</option><option value="delhi">Delhi</option><option value="bangalore">Bangalore</option></select><span id="olxbar" style="display:none;gap:10px;align-items:center"><button id="oall" title="Refresh Odisha, Delhi and Bangalore one after another">⟳ All 3 locations</button><a href="/olx.user.js" target="_blank" style="color:var(--ac);font-size:12px" title="Needs the Tampermonkey extension. Install once.">One-time setup</a></span><button id="ref" style="background:var(--ac);color:#fff;border-color:var(--ac)">⟳ Refresh data</button><span id="st" style="color:var(--mut)"></span>
+<input type="search" id="q" placeholder="Search everything…" size="28">
+<button id="clr" title="Reset search, buttons, price, age and column filters" style="border-color:#dc2626;color:#dc2626">✕ Clear all filters</button><button id="tc">Columns ▾</button>
+<button id="csv">Export CSV</button><button id="rst" title="Clear saved column choices and filters">Reset view</button>
+<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="hc" checked>Hide completed</label><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="sd">Show removed (<span id="dn">0</span>)</label><span id="cnt"></span>
+<div id="chips" style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap"></div>
+<div style="flex-basis:100%;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="margin-right:2px">Price:</b><span id="pchips" style="display:flex;gap:6px"><button class="chip" data-p="3">≤ ₹3 lakh</button><button class="chip" data-p="4">≤ ₹4 lakh</button><button class="chip" data-p="5">≤ ₹5 lakh</button><button class="chip" data-p="10">≤ ₹10 lakh</button></span><span style="display:flex;gap:4px;align-items:center">₹<input id="pmin" type="number" min="0" step="any" placeholder="min" style="width:64px"> – <input id="pmaxi" type="number" min="0" step="any" placeholder="max" style="width:64px"> lakh</span><b style="margin-left:14px">Vehicle age:</b><span id="achips" style="display:flex;gap:6px"><button class="chip" data-a="3">≤ 3 years old</button><button class="chip" data-a="5">≤ 5 years old</button></span><span style="display:flex;gap:4px;align-items:center"><input id="amax" type="number" min="0" step="any" placeholder="max" style="width:56px"> yrs</span></div>
+</header>
+<div id="panel">
+<button id="all">Select all</button> <button id="none">None</button> <button id="def">Key columns</button>
+<div id="cols"></div>
+</div>
+<div class="wrap"><table><thead></thead><tbody></tbody></table></div>
+<script>
+const showErr=m=>{const s=document.getElementById('st');if(s){s.style.color='#dc2626';s.textContent='Page error: '+m+' - press Ctrl+Shift+R, or click Reset view'}};
+window.addEventListener('error',e=>showErr(e.message+' (line '+e.lineno+')'));window.addEventListener('unhandledrejection',e=>showErr(String(e.reason&&e.reason.message||e.reason)));
+let D={columns:[],rows:[],city:''};
+const KEYO=["Listing ID","New","Status","Title","Brand","Model","Year","KM Driven","Fuel","Owners","Price","Locality","City","Seller Type","Posted","URL"];
+const KEYB=["Listing ID","New","Status","Asset Kind","Category","Heading","Sub Type","Brand","Model","Manufacture Date","Odometer (km)","Area","Price","Auction Start","Bank","City","URL"];
+let SRC=localStorage.getItem("src")||"foreclosure",LOC=localStorage.getItem("loc")||"odisha";
+const KEYF=["Listing ID","Category","Institution Name","Property Details","City","Asset Type","Asset Location","Reserve Price","Reserve Price (list)","EMD","Auction Date Time","Auction Date","Application Submission Deadline","Application Deadline","URL"];
+const $=id=>document.getElementById(id);
+const num=v=>{const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?null:n};
+const isNum=c=>{let k=0,t=0;for(const r of D.rows){if(r[c]==null)continue;t++;if(/^[\d,.\s₹Rs]+$/.test(r[c]))k++}return t>0&&k/t>.9};
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const dval=v=>{if(!v)return null;let m=v.match(/^(\d\d)-(\d\d)-(\d{4})/);if(m)return +new Date(m[3],m[2]-1,m[1]);
+m=v.match(/([A-Za-z]+) (\d+)\w*,? (\d{4})/);if(m&&MONTHS.includes(m[1]))return +new Date(m[3],MONTHS.indexOf(m[1]),m[2]);return null};
+let numCols=new Set(),vis=new Set(),selCols=new Set(),opts={};
+let sort=null,dir=1,filt={},cat='All';
+const catOf=r=>{const ty=(r['Asset Type']||'').toLowerCase(),s=ty||((r['Property Details']||'')).toLowerCase();
+ if(/vehicle|wheeler|car|truck|bike|scooter/.test(s)||(r['Asset Category']==='Movable'&&!/machinery/.test(s)))return'Vehicles';
+ if(/machinery/.test(s))return'Machinery / Other';
+ if(/building|house|flat|office|shop|commercial|apartment|villa/.test(s))return'Buildings (house, flat, commercial)';
+ if(/plot|land/.test(s))return'Plots / Land';
+ return'Machinery / Other'};
+const CATS=['Vehicles','Plots / Land','Buildings (house, flat, commercial)','Machinery / Other'];
+const MON={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+const statusOf=r=>{const now=new Date();if(SRC==='olx')return'Active';
+ if(SRC==='baanknet'){if(!r._end)return'Not scheduled';return new Date(r._end)<now?'Completed':(new Date(r._start)<=now?'Live now':'Upcoming')}
+ const m=(r['Auction Date']||'').match(/(\d\d)-(\d\d)-(\d{4})/);if(!m)return'Unknown';
+ const d=new Date(m[3],m[2]-1,m[1],23,59);return d<now?'Completed':'Upcoming'};
+const priceOf=r=>num(r['Reserve Price']??r['Price']??r['Reserve Price (list)']);
+let DIS=new Set();
+const MN={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+const mfgOf=r=>{const v=String(r['Manufacture Date']??r['Registration Year']??r['Year']??'');let m=v.match(/([A-Za-z]{3})[a-z]*\.?,?\s*(\d{4})/);if(m&&m[1].toLowerCase() in MN)return new Date(+m[2],MN[m[1].toLowerCase()],1);
+m=v.match(/(\d{1,2})\/(\d{4})/);if(m)return new Date(+m[2],m[1]-1,1);m=v.match(/^(\d{4})$/);if(m)return new Date(+m[1],0,1);return null};
+const passAge=r=>{const y=$('amax').value;if(!y)return true;const d=mfgOf(r);if(!d)return false;const lim=new Date();lim.setFullYear(lim.getFullYear()-y);return d>=lim};
+const pass0=r=>passAge(r)&&($('sd').checked||!DIS.has(r['Listing ID']))&&!($('hc').checked&&r.Status==='Completed')&&(!($('pmin').value||$('pmaxi').value)||(priceOf(r)!=null&&(!$('pmin').value||priceOf(r)>=$('pmin').value*100000)&&(!$('pmaxi').value||priceOf(r)<=$('pmaxi').value*100000)));
+const pass=r=>pass0(r)&&(cat==='All'||(cat==='New'?r._new:r.Category===cat));
+const pass2=k=>r=>pass0(r)&&(k==='All'||(k==='New'?r._new:r.Category===k));
+const cats=()=>CATS;
+function chips(){const n=k=>D.rows.filter(pass2(k)).length;
+ $('chips').innerHTML=['All','New',...cats()].map(k=>`<button class="chip ${k===cat?'on':''}" data-k="${k}">${{New:'🆕 New listings',Vehicles:'🚗 Vehicles only','Plots / Land':'🌱 Plots / Land only','Buildings (house, flat, commercial)':'🏢 Buildings only'}[k]||k} (${n(k)})</button>`).join('')}
+function cell(c,v){if(v==null)return'';if(c==='URL')return`<a href="${v}" target="_blank">open ↗</a>`;
+const s=String(v).replace(/[&<>]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[x]));
+return numCols.has(c)&&num(v)!=null?(c.match(/Price|EMD$|EMD Amount|Amount/i)?'₹'+num(v).toLocaleString('en-IN'):s):s}
+function panel(){$('cols').innerHTML=D.columns.map(c=>`<label><input type=checkbox data-c="${c}" ${vis.has(c)?'checked':''}>${c}</label>`).join('')}
+function render(){
+ const cols=D.columns.filter(c=>vis.has(c));localStorage.setItem('vis2_'+SRC,JSON.stringify([...vis]));
+ const q=$('q').value.toLowerCase();
+ let rows=D.rows.filter(r=>pass(r)&&(!q||Object.values(r).some(v=>String(v).toLowerCase().includes(q)))&&
+  Object.entries(filt).every(([c,f])=>!f||(selCols.has(c)?String(r[c]??'')===f:String(r[c]??'').toLowerCase().includes(f))));
+ if(sort){const isN=numCols.has(sort);rows.sort((a,b)=>{let x=isN?num(a[sort]):(dval(a[sort])??String(a[sort]??'').toLowerCase()),y=isN?num(b[sort]):(dval(b[sort])??String(b[sort]??'').toLowerCase());
+  if(x==null)return 1;if(y==null)return -1;return(x>y?1:x<y?-1:0)*dir})}
+ $('cnt').textContent=`${rows.length} of ${D.rows.length} listings`;
+ const th=document.querySelector('thead');
+ if(!th.dataset.k||th.dataset.k!==[...cols].join('|')){th.dataset.k=cols.join('|');
+  th.innerHTML='<tr><th></th>'+cols.map(c=>`<th data-c="${c}">${c}<span class=a></span><div class=f>`+(selCols.has(c)?`<select data-f="${c}" onclick="event.stopPropagation()"><option value="">All</option>${opts[c].map(([v,n])=>`<option value="${v.replace(/"/g,'&quot;')}" ${filt[c]===v?'selected':''}>${v.replace(/&/g,'&amp;').replace(/</g,'&lt;')} (${n})</option>`).join('')}</select>`:`<input data-f="${c}" placeholder="filter" value="${filt[c]||''}" onclick="event.stopPropagation()">`)+`</div></th>`).join('')+'</tr>'}
+ th.querySelectorAll('th[data-c]').forEach(t=>t.querySelector('.a').textContent=t.dataset.c===sort?(dir>0?' ▲':' ▼'):'');
+ document.querySelector('tbody').innerHTML=rows.map(r=>`<tr class="${r._new?'new':''} ${DIS.has(r['Listing ID'])?'gone':''}"><td class="x"><button class="xb" data-id="${r['Listing ID']}" title="${DIS.has(r['Listing ID'])?'Restore':'Remove this row for good'}">${DIS.has(r['Listing ID'])?'↩':'✕'}</button></td>`+cols.map(c=>`<td class="${numCols.has(c)?'n':''}">${cell(c,r[c])}</td>`).join('')+'</tr>').join('')}
+$('clr').onclick=()=>{$('q').value='';filt={};cat='All';sort=null;['pmin','pmaxi','amax'].forEach(i=>$(i).value='');$('hc').checked=true;
+ document.querySelectorAll('#pchips .chip,#achips .chip').forEach(x=>x.classList.remove('on'));document.querySelector('thead').dataset.k='';chips();render()};
+$('rst').onclick=()=>{try{localStorage.clear()}catch(e){}location.reload()};
+$('tc').onclick=()=>$('panel').classList.toggle('open');
+$('cols').onchange=e=>{e.target.checked?vis.add(e.target.dataset.c):vis.delete(e.target.dataset.c);render()};
+$('all').onclick=()=>{vis=new Set(D.columns);panel();render()};
+$('none').onclick=()=>{vis=new Set([D.columns[0]]);panel();render()};
+$('def').onclick=()=>{vis=new Set((SRC==='baanknet'?KEYB:SRC==='olx'?KEYO:KEYF).filter(k=>D.columns.includes(k)));panel();render()};
+$('q').oninput=render;
+document.querySelector('thead').onclick=e=>{const t=e.target.closest('th');if(!t||e.target.tagName==='INPUT')return;
+ const c=t.dataset.c;dir=sort===c?-dir:1;sort=c;render()};
+document.querySelector('thead').oninput=e=>{const c=e.target.dataset.f;if(!c)return;
+ if(e.target.tagName==='SELECT'){filt[c]=e.target.value;render();return}
+ filt[c]=e.target.value.toLowerCase();const pos=e.target.selectionStart;render();const i=document.querySelector(`input[data-f="${c}"]`);i.focus();i.setSelectionRange(pos,pos)};
+$('csv').onclick=()=>{const cols=D.columns.filter(c=>vis.has(c));const q=$('q').value.toLowerCase();
+ const rows=D.rows.filter(r=>pass(r)&&(!q||Object.values(r).some(v=>String(v).toLowerCase().includes(q)))&&Object.entries(filt).every(([c,f])=>!f||(selCols.has(c)?String(r[c]??'')===f:String(r[c]??'').toLowerCase().includes(f))));
+ const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const b=new Blob(['﻿'+[cols,...rows.map(r=>cols.map(c=>r[c]))].map(r=>r.map(esc).join(',')).join('\n')],{type:'text/csv'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=SRC+'.csv';a.click()};
+
+function load(d){D=d;D.rows.forEach(r=>{if(SRC==='foreclosure')r.Category=catOf(r);r.New=r._new?'🆕 NEW':'';r.Status=statusOf(r)});
+ ['Status','New'].concat(SRC==='foreclosure'?['Category']:[]).forEach(c=>{if(!D.columns.includes(c)&&D.columns.length)D.columns.splice(1,0,c)});numCols=new Set(D.columns.filter(isNum));
+ selCols=new Set();opts={};D.columns.forEach(c=>{if(numCols.has(c)||/^(URL|Heading|Description|Listing ID|Asset ID|Photo|Documents|Document Links|First Seen|Listed On|Unique ID|Property Details|Property Address|Borrower Name|Owner Name|Yard Address|Asset Schedule|Asset Details|Asset Address)$/.test(c))return;const m=new Map();D.rows.forEach(r=>{const v=r[c];if(v!=null&&v!=='')m.set(String(v),(m.get(String(v))||0)+1)});if(m.size>1&&m.size<=200){selCols.add(c);opts[c]=[...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))}});
+ const sv=JSON.parse(localStorage.getItem('vis2_'+SRC)||'null'),key=SRC==='baanknet'?KEYB:SRC==='olx'?KEYO:KEYF;
+ vis=new Set((sv||key).filter(k=>D.columns.includes(k)));if(sv&&vis.size<3)vis=new Set(key.filter(k=>D.columns.includes(k)));if(!vis.size)vis=new Set([D.columns[0]]);
+ if(!localStorage.getItem('statSeen2_'+SRC)){vis.add('Status');vis.add('New');vis.add('First Seen');localStorage.setItem('statSeen2_'+SRC,'1')}
+ 
+ const nn=D.rows.filter(r=>r._new).length,cc=D.rows.filter(r=>r.Status==='Completed').length;
+ $('st').textContent=D.updated?`Last updated: ${D.updated} · ${nn} new · ${cc} completed`:'';
+ if(cat!=='All'&&cat!=='New'&&!cats().includes(cat))cat='All';
+ document.querySelector('thead').dataset.k='';panel();chips();render()}
+$('chips').onclick=e=>{const b=e.target.closest('.chip');if(b){cat=b.dataset.k;chips();render()}};
+function srcUI(){const o=SRC==='olx';$('olxbar').style.display=o?'flex':'none';$('ref').textContent=o?'⟳ Refresh OLX':'⟳ Refresh data'}
+const OLXURL={odisha:'https://www.olx.in/bhubaneshwar_g4059049/cars_c84',delhi:'https://www.olx.in/delhi_g4058659/cars_c84',bangalore:'https://www.olx.in/bengaluru_g4058803/cars_c84'};
+const olxRefresh=locs=>{window.open(OLXURL[locs[0]]+'#ae='+locs.join(','),'_blank');$('st').textContent='OLX opened in a new tab; it ends back in the app with fresh data. If nothing happens there, do the One-time setup.'};
+$('oall').onclick=()=>olxRefresh(['odisha','delhi','bangalore']);
+addEventListener('focus',()=>{if(SRC==='olx')fetchData()});
+async function loadDis(){try{DIS=new Set(await (await fetch('/api/dismissed?src='+SRC+'&loc='+LOC)).json())}catch(e){DIS=new Set()}$('dn').textContent=DIS.size}
+async function dismiss(id,action){const r=await fetch(`/api/dismiss?src=${SRC}&loc=${LOC}&action=${action}&ids=${encodeURIComponent(id)}`,{method:'POST'});DIS=new Set(await r.json());$('dn').textContent=DIS.size;chips();render()}
+document.querySelector('tbody').onclick=e=>{const b=e.target.closest('.xb');if(b)dismiss(b.dataset.id,DIS.has(b.dataset.id)?'remove':'add')};
+$('sd').onchange=()=>{chips();render()};
+async function fetchData(){srcUI();await loadDis();const r=await fetch('/api/data?src='+SRC+'&loc='+LOC);const d=await r.json();if(d.empty){D={columns:[],rows:[]};$('st').textContent=SRC==='olx'?'No OLX data for this location yet - click Refresh OLX':'No data for this location yet - click Refresh data';document.querySelector('thead').dataset.k='';document.querySelector('thead').innerHTML='';document.querySelector('tbody').innerHTML='';$('cnt').textContent='0 listings';chips();return}load(d)}
+async function poll(){const s=await (await fetch('/api/status')).json();
+ if(s.running){$('st').textContent=s.message+(s.fraction?' – '+Math.round(s.fraction*100)+'%':'');busy(true);setTimeout(poll,800)}
+ else{busy(false);if(s.error)$('st').textContent='Error: '+s.error;else await fetchData()}}
+const busy=b=>$('ref').disabled=b;
+const start=()=>async()=>{busy(true);$('st').textContent='Starting…';
+ await fetch('/api/refresh?src='+SRC+'&loc='+LOC,{method:'POST'});poll()};
+const scrapeStart=start();$('ref').onclick=()=>SRC==='olx'?olxRefresh([LOC]):scrapeStart();
+$('src').value=SRC;$('loc').value=LOC;
+$('loc').onchange=()=>{LOC=$('loc').value;localStorage.setItem('loc',LOC);cat='All';filt={};sort=null;fetchData()};
+$('src').onchange=()=>{SRC=$('src').value;localStorage.setItem('src',SRC);cat='All';filt={};sort=null;fetchData()};
+$('hc').onchange=()=>{chips();render()};
+const pSync=()=>{document.querySelectorAll('#pchips .chip').forEach(x=>x.classList.toggle('on',$('pmaxi').value!==''&&+x.dataset.p===+$('pmaxi').value&&$('pmin').value===''))};
+$('pchips').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const on=$('pmaxi').value===b.dataset.p&&$('pmin').value==='';
+ $('pmin').value='';$('pmaxi').value=on?'':b.dataset.p;pSync();chips();render()};
+const aSync=()=>document.querySelectorAll('#achips .chip').forEach(x=>x.classList.toggle('on',x.dataset.a===$('amax').value));
+$('achips').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;$('amax').value=$('amax').value===b.dataset.a?'':b.dataset.a;aSync();chips();render()};
+$('amax').oninput=()=>{aSync();chips();render()};
+$('pmin').oninput=$('pmaxi').oninput=()=>{pSync();chips();render()};
+fetchData();poll();
+</script></body></html>
