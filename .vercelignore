@@ -1,0 +1,3 @@
+# Vercel only serves public/ - keep the Python app out of its build
+*.py
+requirements.txt
