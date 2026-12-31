@@ -1,0 +1,40 @@
+<link rel="manifest" href="manifest.json">
+<style>
+#ref,#olxbar,#src option[value=olx]{display:none!important}
+@media(max-width:700px){
+ *{position:static!important}
+ #panel:not(.open){display:none!important}
+ body{overflow:auto!important;height:auto!important}
+ div{max-height:none!important}
+ thead{display:none}
+ table,tbody,tr,td{display:block;width:auto!important}
+ tbody tr{border:1px solid #3a4254;border-radius:10px;margin:8px;padding:6px 10px}
+ tbody td{border:0!important;text-align:left!important;white-space:normal!important;max-width:none!important;padding:2px 0!important;overflow-wrap:anywhere}
+ tbody td:empty{display:none}
+ tbody td[data-l]::before{content:attr(data-l) ": ";opacity:.6}
+ input,select{font-size:16px;max-width:100%}
+}
+</style>
+<script>
+// Static hosting: answer the app's /api calls from data/*.json and this phone's storage.
+(()=>{
+ const real=window.fetch.bind(window),J=x=>Promise.resolve(new Response(JSON.stringify(x)));
+ if(localStorage.getItem('src')==='olx')localStorage.setItem('src','foreclosure');
+ window.fetch=(u,o)=>{
+  if(!String(u).startsWith('/api/'))return real(u,o);
+  const url=new URL(u,location.origin),p=url.pathname,q=url.searchParams,src=q.get('src'),loc=q.get('loc'),key=`dis_${src}_${loc}`;
+  if(p==='/api/data')return real(`data/${src}_${loc}.json`,{cache:'no-store'}).then(r=>r.ok?r:new Response('{"columns":[],"rows":[],"empty":true}'));
+  let ids=new Set(JSON.parse(localStorage.getItem(key)||'[]'));
+  if(p==='/api/dismissed')return J([...ids]);
+  if(p==='/api/dismiss'){const g=(q.get('ids')||'').split(',').filter(Boolean),a=q.get('action');
+   if(a==='clear')ids.clear();else g.forEach(i=>a==='add'?ids.add(i):ids.delete(i));
+   localStorage.setItem(key,JSON.stringify([...ids]));return J([...ids])}
+  return J({ok:false,running:false});
+ };
+ addEventListener('DOMContentLoaded',()=>{
+  const label=()=>{const h=[...document.querySelectorAll('thead th')].map(t=>t.dataset.c);
+   document.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((td,i)=>{if(h[i])td.dataset.l=h[i]}))};
+  new MutationObserver(label).observe(document.querySelector('tbody'),{childList:true});label();
+ });
+})();
+</script>
